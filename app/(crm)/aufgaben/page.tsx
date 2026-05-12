@@ -1,0 +1,21 @@
+"use client";
+import Link from "next/link";
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
+
+const statuses = ["Offen", "In Arbeit", "Erledigt", "Überfällig"];
+const priorities = ["Niedrig", "Mittel", "Hoch", "Kritisch"];
+const relatedTypes = ["company", "contact", "inquiry", "offer", "project"];
+
+type Task = { id:string; title:string; description:string|null; due_date:string|null; priority:string; status:string; assigned_to:string|null; related_type:string|null; related_id:string|null };
+const init = { title:"", description:"", due_date:"", priority:"Mittel", status:"Offen", assigned_to:"", related_type:"", related_id:"" };
+
+export default function TasksPage(){
+ const [tasks,setTasks]=useState<Task[]>([]); const [form,setForm]=useState(init); const [editing,setEditing]=useState<string|null>(null); const [error,setError]=useState<string|null>(null);
+ const load=async()=>{const {data,error}=await supabase.from("tasks").select("*").order("created_at",{ascending:false}); if(error) setError(error.message); else setTasks(data as Task[])};
+ useEffect(()=>{load();},[]);
+ const submit=async(e:React.FormEvent)=>{e.preventDefault(); const payload={...form,assigned_to:form.assigned_to||null,related_type:form.related_type||null,related_id:form.related_id||null}; const res=editing?await supabase.from("tasks").update(payload).eq("id",editing):await supabase.from("tasks").insert(payload); if(res.error) setError(res.error.message); else {setForm(init); setEditing(null); setError(null); load();}};
+ const edit=(t:Task)=>{setEditing(t.id); setForm({title:t.title,description:t.description||"",due_date:t.due_date||"",priority:t.priority,status:t.status,assigned_to:t.assigned_to||"",related_type:t.related_type||"",related_id:t.related_id||""});};
+ const del=async(id:string)=>{if(!confirm("Aufgabe wirklich löschen?")) return; const {error}=await supabase.from("tasks").delete().eq("id",id); if(error) setError(error.message); else load();};
+ return <div className="space-y-4"><h2 className="text-2xl font-semibold">Aufgaben & Follow-ups</h2>{error&&<p className="text-sm text-red-600">{error}</p>}<form onSubmit={submit} className="grid gap-2 rounded-xl border bg-white p-4 md:grid-cols-3"><input className="rounded border p-2" placeholder="Titel" value={form.title} onChange={e=>setForm({...form,title:e.target.value})}/><input className="rounded border p-2" placeholder="Beschreibung" value={form.description} onChange={e=>setForm({...form,description:e.target.value})}/><input type="date" className="rounded border p-2" value={form.due_date} onChange={e=>setForm({...form,due_date:e.target.value})}/><select className="rounded border p-2" value={form.priority} onChange={e=>setForm({...form,priority:e.target.value})}>{priorities.map(p=><option key={p}>{p}</option>)}</select><select className="rounded border p-2" value={form.status} onChange={e=>setForm({...form,status:e.target.value})}>{statuses.map(s=><option key={s}>{s}</option>)}</select><input className="rounded border p-2" placeholder="Zugewiesen an" value={form.assigned_to} onChange={e=>setForm({...form,assigned_to:e.target.value})}/><select className="rounded border p-2" value={form.related_type} onChange={e=>setForm({...form,related_type:e.target.value})}><option value="">Bezugstyp</option>{relatedTypes.map(r=><option key={r}>{r}</option>)}</select><input className="rounded border p-2" placeholder="related_id" value={form.related_id} onChange={e=>setForm({...form,related_id:e.target.value})}/><button className="rounded bg-slate-900 px-3 py-2 text-white">{editing?"Speichern":"Aufgabe erstellen"}</button></form><div className="rounded-xl border bg-white"><table className="w-full text-sm"><thead><tr className="border-b"><th className="p-3 text-left">Titel</th><th className="text-left">Fällig</th><th className="text-left">Status</th><th></th></tr></thead><tbody>{tasks.map(t=><tr key={t.id} className="border-b"><td className="p-3"><Link href={`/aufgaben/${t.id}`} className="text-blue-700 hover:underline">{t.title}</Link></td><td>{t.due_date||"-"}</td><td>{t.status}</td><td><button onClick={()=>edit(t)}>Bearbeiten</button> <button className="text-red-600" onClick={()=>del(t.id)}>Löschen</button></td></tr>)}</tbody></table></div></div>
+}

@@ -1,0 +1,22 @@
+"use client";
+import Link from "next/link";
+import { useSearchParams } from "next/navigation";
+import { useEffect, useState } from "react";
+import { supabase } from "@/lib/supabase";
+
+const statuses = ["Auftrag erhalten", "Unterlagen offen", "In Vorbereitung", "In Bearbeitung", "Qualitätsprüfung", "Abgeschlossen"];
+type Offer = { id:string; offer_number:string; inquiry_id:string; company_id:string; status:string };
+type Inquiry = { id:string; title:string };
+type Company = { id:string; name:string };
+type Project = { id:string; project_number:string; status:string; start_date:string|null; target_date:string|null; responsible_person:string|null };
+const init={offer_id:"",inquiry_id:"",company_id:"",project_number:"",status:"Auftrag erhalten",start_date:"",target_date:"",responsible_person:"",handover_notes:""};
+
+export default function ProjectsPage(){
+const params=useSearchParams(); const offerId=params.get("offerId")||"";
+const [offers,setOffers]=useState<Offer[]>([]); const [inquiries,setInquiries]=useState<Inquiry[]>([]); const [companies,setCompanies]=useState<Company[]>([]); const [projects,setProjects]=useState<Project[]>([]); const [form,setForm]=useState({...init,offer_id:offerId}); const [error,setError]=useState<string|null>(null);
+const load=async()=>{const [o,i,c,p]=await Promise.all([supabase.from("offers").select("id,offer_number,inquiry_id,company_id,status").eq("status","Gewonnen"),supabase.from("inquiries").select("id,title"),supabase.from("companies").select("id,name"),supabase.from("projects").select("id,project_number,status,start_date,target_date,responsible_person").order("created_at",{ascending:false})]); if(o.error||i.error||c.error||p.error) setError(o.error?.message||i.error?.message||c.error?.message||p.error?.message||"Fehler"); else {setOffers(o.data as Offer[]); setInquiries(i.data as Inquiry[]); setCompanies(c.data as Company[]); setProjects(p.data as Project[]);} };
+useEffect(()=>{load();},[]);
+useEffect(()=>{if(form.offer_id){const off=offers.find(x=>x.id===form.offer_id); if(off) setForm(f=>({...f,inquiry_id:off.inquiry_id,company_id:off.company_id}));}},[form.offer_id,offers]);
+const submit=async(e:React.FormEvent)=>{e.preventDefault(); const {error}=await supabase.from("projects").insert(form); if(error) setError(error.message); else {setForm(init); setError(null); load();}};
+return <div className="space-y-4"><h2 className="text-2xl font-semibold">Projekte</h2>{error&&<p className="text-sm text-red-600">{error}</p>}<form onSubmit={submit} className="grid gap-2 rounded-xl border bg-white p-4 md:grid-cols-3"><select className="rounded border p-2" value={form.offer_id} onChange={e=>setForm({...form,offer_id:e.target.value})}><option value="">Gewonnenes Angebot wählen</option>{offers.map(o=><option key={o.id} value={o.id}>{o.offer_number}</option>)}</select><input className="rounded border p-2" placeholder="Projektnummer" value={form.project_number} onChange={e=>setForm({...form,project_number:e.target.value})}/><select className="rounded border p-2" value={form.status} onChange={e=>setForm({...form,status:e.target.value})}>{statuses.map(s=><option key={s}>{s}</option>)}</select><input type="date" className="rounded border p-2" value={form.start_date} onChange={e=>setForm({...form,start_date:e.target.value})}/><input type="date" className="rounded border p-2" value={form.target_date} onChange={e=>setForm({...form,target_date:e.target.value})}/><input className="rounded border p-2" placeholder="Verantwortliche Person" value={form.responsible_person} onChange={e=>setForm({...form,responsible_person:e.target.value})}/><textarea className="rounded border p-2 md:col-span-3" placeholder="Übergabenotizen" value={form.handover_notes} onChange={e=>setForm({...form,handover_notes:e.target.value})}/><button className="rounded bg-slate-900 px-3 py-2 text-white md:col-span-3">Projekt anlegen</button></form><div className="rounded-xl border bg-white"><table className="w-full text-sm"><thead><tr className="border-b"><th className="p-3 text-left">Nr.</th><th className="text-left">Status</th><th className="text-left">Verantwortlich</th><th></th></tr></thead><tbody>{projects.map(p=><tr key={p.id} className="border-b"><td className="p-3"><Link className="text-blue-700 hover:underline" href={`/projekte/${p.id}`}>{p.project_number}</Link></td><td>{p.status}</td><td>{p.responsible_person||"-"}</td><td>-</td></tr>)}</tbody></table></div></div>;
+}
